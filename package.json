@@ -1,6 +1,6 @@
 {
   "name": "claude-terminal-hub",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "description": "Desktop app that lists and resumes your recent Claude Code sessions across every project, in up to 4 real terminal panes",
   "author": "Breno Alvim <brenoalvim.dev@gmail.com>",
@@ -8,43 +8,6 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/obrenoalvim/claude-terminal-hub.git"
-  },
-  "scripts": {
-    "dev": "electron-vite dev",
-    "build": "electron-vite build",
-    "start": "electron-vite preview",
-    "icon": "node scripts/build-icon.mjs",
-    "dist": "electron-vite build && electron-builder --win --publish never",
-    "release": "electron-vite build --mode release && electron-builder --win --publish always",
-    "lint": "eslint .",
-    "test": "vitest run"
-  },
-  "build": {
-    "appId": "dev.brenoalvim.claude-terminal-hub",
-    "productName": "Claude Terminal Hub",
-    "npmRebuild": false,
-    "directories": {
-      "output": "dist"
-    },
-    "files": [
-      "out/**/*"
-    ],
-    "win": {
-      "target": "nsis",
-      "icon": "build/icon.ico",
-      "artifactName": "Claude-Terminal-Hub-Setup.${ext}"
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
-    },
-    "publish": {
-      "provider": "github",
-      "owner": "obrenoalvim",
-      "repo": "claude-terminal-hub"
-    }
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",
@@ -56,20 +19,5 @@
     "node-pty": "^1.0.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8"
-  },
-  "devDependencies": {
-    "@eslint/js": "^9.39.5",
-    "@vitejs/plugin-react": "^4.7.0",
-    "electron": "^43.4.0",
-    "electron-builder": "^26.15.3",
-    "electron-vite": "^5.0.0",
-    "eslint": "^9.39.5",
-    "eslint-plugin-react": "^7.37.5",
-    "eslint-plugin-react-hooks": "^5.2.0",
-    "globals": "^17.11.0",
-    "png-to-ico": "^3.0.2",
-    "sharp": "^0.35.3",
-    "vite": "^7.3.6",
-    "vitest": "^5.0.5"
   }
 }

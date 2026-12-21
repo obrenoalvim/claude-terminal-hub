@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.0]
+
+### Added
+- harn board tab: shows the board of a local [Harnaissance](https://github.com/lucianodiisouza/harnaissance) server next to the terminals, with a retry button when it is not running.
+
+### Changed
+- Builds made locally no longer look for updates on GitHub. Only release builds do.
+
+### Fixed
+- Session titles no longer disappear from the list when the title is far from the end of the conversation file.
+
 ## [0.6.0]
 
 ### Added
