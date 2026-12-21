@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import log from 'electron-log/main';
 import { listSessions, deleteSession, renameSession, pinSession } from './sessions.js';
@@ -10,6 +10,8 @@ import { translate, DEFAULT_LANG } from '../shared/i18n.js';
 log.errorHandler.startCatching();
 
 const isDev = !app.isPackaged;
+const updatesFromGitHub = app.isPackaged && import.meta.env.MAIN_VITE_UPDATES === 'github';
+const noUpdates = () => ({ ok: false, reason: app.isPackaged ? 'local' : 'dev' });
 const iconPath = join(__dirname, '../../build/icon.ico');
 let currentLang = DEFAULT_LANG;
 let mainWindow = null;
@@ -37,6 +39,10 @@ function createWindow() {
     },
   });
   mainWindow = win;
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
 
   if (isDev && process.env.ELECTRON_RENDERER_URL) {
     win.loadURL(process.env.ELECTRON_RENDERER_URL);
@@ -54,13 +60,13 @@ function createWindow() {
   ipcMain.on('renderer:error', (event, message) => log.error('[renderer]', message));
   ipcMain.on('settings:language', (event, lang) => { currentLang = lang; });
   ipcMain.handle('update:check', () => {
-    if (!app.isPackaged) return { ok: false, reason: 'dev' };
+    if (!updatesFromGitHub) return noUpdates();
     autoInstallFlow = false;
     autoUpdater.checkForUpdates();
     return { ok: true };
   });
   ipcMain.handle('update:runAll', () => {
-    if (!app.isPackaged) return { ok: false, reason: 'dev' };
+    if (!updatesFromGitHub) return noUpdates();
     autoInstallFlow = true;
     autoUpdater.checkForUpdates();
     return { ok: true };
@@ -155,7 +161,7 @@ app.whenReady().then(() => {
   log.info(`Claude Terminal Hub ${app.getVersion()} starting`);
   getStore().refresh(true).catch((err) => log.error('[search] initial index failed', err));
   createWindow();
-  if (app.isPackaged) {
+  if (updatesFromGitHub) {
     autoUpdater.checkForUpdates();
     setInterval(() => autoUpdater.checkForUpdates(), UPDATE_CHECK_INTERVAL_MS);
   }

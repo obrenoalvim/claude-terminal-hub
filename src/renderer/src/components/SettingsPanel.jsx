@@ -7,6 +7,7 @@ function updateStatusText(status, t) {
     case 'downloaded': return t('settings.updates.downloaded', { version: status.version });
     case 'error': return t('settings.updates.error', { message: status.message });
     case 'dev': return t('settings.updates.devMode');
+    case 'local': return t('settings.updates.localBuild');
     default: return '';
   }
 }

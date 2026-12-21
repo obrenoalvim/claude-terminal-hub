@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Sidebar from './components/Sidebar.jsx';
 import PaneGrid from './components/PaneGrid.jsx';
 import SettingsPanel from './components/SettingsPanel.jsx';
+import HarnBoard from './components/HarnBoard.jsx';
 import { translate, DEFAULT_LANG } from '../../shared/i18n.js';
 
 const MAX_PANES = 4;
@@ -15,6 +16,7 @@ const MAX_FONT_SIZE = 28;
 const THEME_KEY = 'settings.theme';
 const LANG_KEY = 'settings.language';
 const DEFAULT_CWD_KEY = 'settings.defaultCwd';
+const VIEW_KEY = 'view';
 const SHELL_LABELS = {
   powershell: 'shell.powershell',
   cmd: 'shell.cmdShort',
@@ -54,6 +56,8 @@ export default function App() {
   const [lang, setLang] = useState(() => localStorage.getItem(LANG_KEY) || DEFAULT_LANG);
   const [defaultCwd, setDefaultCwd] = useState(() => localStorage.getItem(DEFAULT_CWD_KEY) || '');
   const [updateStatus, setUpdateStatus] = useState({ state: 'idle' });
+  const [view, setView] = useState(() => (localStorage.getItem(VIEW_KEY) === 'harn' ? 'harn' : 'terminals'));
+  const [harnMounted, setHarnMounted] = useState(view === 'harn');
   const t = useCallback((key, vars) => translate(lang, key, vars), [lang]);
   const paneSeq = useRef(panes.length);
   const openSessionIds = useMemo(
@@ -92,19 +96,25 @@ export default function App() {
     localStorage.setItem(FONT_SIZE_KEY, String(fontSize));
   }, [fontSize]);
 
+  useEffect(() => {
+    localStorage.setItem(VIEW_KEY, view);
+    if (view === 'harn') setHarnMounted(true);
+  }, [view]);
+
   useEffect(() => window.api.onUpdateStatus(setUpdateStatus), []);
 
   const checkForUpdates = useCallback(async () => {
     const res = await window.api.checkForUpdates();
-    if (!res.ok) setUpdateStatus({ state: 'dev' });
+    if (!res.ok) setUpdateStatus({ state: res.reason });
   }, []);
 
   const updateAll = useCallback(async () => {
     const res = await window.api.updateAll();
-    if (!res.ok) setUpdateStatus({ state: 'dev' });
+    if (!res.ok) setUpdateStatus({ state: res.reason });
   }, []);
 
   const openPane = useCallback(({ title, cwd, command, shell, sessionId }) => {
+    setView('terminals');
     setPanes((prev) => {
       if (visibleCount(prev) >= MAX_PANES) return prev;
       const paneId = `pane-${++paneSeq.current}`;
@@ -114,6 +124,7 @@ export default function App() {
   }, []);
 
   const openSession = useCallback((session) => {
+    setView('terminals');
     setPanes((prev) => {
       const idx = prev.findIndex((p) => p.sessionId === session.id);
       if (idx !== -1) {
@@ -263,18 +274,40 @@ export default function App() {
           t={t}
         />
       )}
-      <PaneGrid
-        panes={panes}
-        focusedId={focusedId}
-        onFocus={setFocusedId}
-        onClose={closePane}
-        onHide={hidePane}
-        onNewHere={(cwd, title) => openPane({ title, cwd, command: null })}
-        canOpen={visibleCount(panes) < MAX_PANES}
-        fontSize={fontSize}
-        theme={theme}
-        t={t}
-      />
+      <section id="main-area">
+        <nav className="view-tabs" role="tablist">
+          {['terminals', 'harn'].map((v) => (
+            <button
+              key={v}
+              role="tab"
+              aria-selected={view === v}
+              className={`view-tab${view === v ? ' active' : ''}`}
+              onClick={() => setView(v)}
+            >
+              {t(`view.${v}`)}
+            </button>
+          ))}
+        </nav>
+        <div className="view-body">
+          <PaneGrid
+            panes={panes}
+            focusedId={focusedId}
+            onFocus={setFocusedId}
+            onClose={closePane}
+            onHide={hidePane}
+            onNewHere={(cwd, title) => openPane({ title, cwd, command: null })}
+            canOpen={visibleCount(panes) < MAX_PANES}
+            fontSize={fontSize}
+            theme={theme}
+            t={t}
+          />
+          {harnMounted && (
+            <div className="harn-layer" hidden={view !== 'harn'}>
+              <HarnBoard t={t} />
+            </div>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

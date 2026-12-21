@@ -64,6 +64,13 @@ export default {
   'notification.needsAttention': '{title}: precisa de atenção',
   'notification.terminalClosed': '{title}: terminal encerrado',
 
+  'view.terminals': 'Terminais',
+  'view.harn': 'Quadro do harn',
+  'harn.checking': 'Procurando o harn…',
+  'harn.offlineTitle': 'O harn não está rodando',
+  'harn.offlineSub': 'Abra o Harnaissance e tente de novo. O quadro fica em {url}.',
+  'harn.retry': 'Tentar de novo',
+
   'empty.title': 'Nenhum terminal aberto',
   'empty.sub': 'Escolha uma sessão à esquerda ou abra um terminal novo. Até 4 de uma vez.',
 
@@ -86,4 +93,5 @@ export default {
   'settings.updates.downloaded': 'Versão {version} baixada, reiniciando…',
   'settings.updates.error': 'Falha ao procurar atualização: {message}',
   'settings.updates.devMode': 'Atualizações só funcionam no app instalado.',
+  'settings.updates.localBuild': 'Versão local: ela não busca atualização no GitHub. Para atualizar, gere e instale um build novo.',
 };

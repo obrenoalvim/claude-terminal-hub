@@ -15,7 +15,7 @@
     "start": "electron-vite preview",
     "icon": "node scripts/build-icon.mjs",
     "dist": "electron-vite build && electron-builder --win --publish never",
-    "release": "electron-vite build && electron-builder --win --publish always",
+    "release": "electron-vite build --mode release && electron-builder --win --publish always",
     "lint": "eslint .",
     "test": "vitest run"
   },
