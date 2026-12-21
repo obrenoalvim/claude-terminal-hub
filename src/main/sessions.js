@@ -11,7 +11,7 @@ const MAX_SESSIONS = 200;
 // Session lines can carry large fields (hook/system-reminder text) before "cwd",
 // so the head chunk has to be generous enough to still contain it.
 const HEAD_BYTES = 65536;
-const TAIL_BYTES = 16384;
+const TAIL_BYTES = 65536;
 
 async function readChunk(fh, size, position) {
   const buf = Buffer.alloc(size);
