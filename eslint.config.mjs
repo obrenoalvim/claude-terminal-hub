@@ -15,6 +15,10 @@ export default [
     },
   },
   {
+    files: ['src/main/**/*.cjs'],
+    languageOptions: { ecmaVersion: 'latest', sourceType: 'commonjs', globals: globals.node },
+  },
+  {
     files: ['src/renderer/**/*.{js,jsx}'],
     plugins: { react, 'react-hooks': reactHooks },
     languageOptions: {

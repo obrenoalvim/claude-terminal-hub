@@ -35,6 +35,7 @@ The installer lets you pick the install directory and adds Desktop and Start Men
 ## Features
 
 - **Cross-project session list**: scans `~/.claude/projects/*.jsonl` directly, no config needed. Searchable, sorted by most recent activity. Clicking a session already open in a pane focuses it instead of opening a duplicate.
+- **Claude opens terminals next to its own**: ask "start the system" and Claude runs it in a new pane that you both see. It reads the output, gets notified when the server is up or fails, types and closes it. Turn it on in Settings. See [Terminals opened by Claude](#terminals-opened-by-claude).
 - **Full-text search across conversations**: type in the search box and, besides matching titles and folders, the app searches what was said in every session (your prompts, Claude's replies and the tool calls). Matching sessions show up under "In conversations" with the snippet highlighted, and one click resumes them. Prefixes, small typos and accents are handled (`acao` finds "ação"). This is the search of [**Recall**](https://github.com/obrenoalvim/recall), built in, so there is nothing else to install.
 - **One click to resume**: opens a new pane in the right folder and runs `claude --resume` for you.
 - **Up to 4 terminal panes at once**, all visible together in a grid that reflows as you open and close panes (1, 2, 3, or 4), never hidden behind tabs. Real PTYs via `node-pty`, full interactivity: arrow keys, `vim`, Claude Code's own TUI, all work normally.
@@ -57,6 +58,25 @@ The installer lets you pick the install directory and adds Desktop and Start Men
 | Ctrl+Tab | Cycle focus between panes |
 | Ctrl+F | Search the focused pane |
 | Ctrl+= / Ctrl+- / Ctrl+0 | Zoom in, out, reset |
+
+## Terminals opened by Claude
+
+Every terminal the app opens has a `hub` command. The option in Settings adds a [Claude Code skill](https://code.claude.com/docs/en/skills) that teaches Claude to use it, and you can type it yourself:
+
+```bash
+hub open "npm run dev" --name api
+hub wait api --for "ready|error" --timeout 60
+hub read api --lines 80
+hub type api "rs"
+hub close api
+```
+
+- A new pane opens right next to the terminal that asked for it. Without a command (`hub open --name shell`) it is a plain terminal, like the New terminal button.
+- New panes do not steal your keyboard focus. If the grid is full, they open in the background and show up in the bar above the terminals.
+- `hub` only reaches the terminals it opened, never yours. Up to 8 can run at once.
+- Closing the pane ends the process, and Claude is told you closed it.
+- These panes are not reopened when the app restarts, so nothing starts without you asking.
+- The command talks to the app through a local named pipe with a token that changes on every launch. Nothing is exposed to the network.
 
 ## Requirements
 
@@ -111,7 +131,7 @@ Claude Code writes one `.jsonl` transcript per session, and each line already ca
 ## Limitations
 
 - Max 4 panes by design, to keep the layout readable.
-- Closing a pane kills its shell. Panes with recent activity ask for confirmation first, idle ones close immediately.
+- Closing a pane kills its shell. The confirmation offers "Close and keep running", which only hides it.
 - The activity indicator and close confirmation are approximate (based on recent pty output), not real shell integration ("is a command actually still running"). That would need OSC133 prompt markers, which no shell here emits by default.
 - "Open another terminal here" only works for panes that were opened with a known path (a resumed session, or one opened from another pane). A blank shell defaults to your home folder and has nothing to copy.
 - Keyboard shortcuts are fixed, not user-remappable.
@@ -133,7 +153,7 @@ Yes. [Recall](https://github.com/obrenoalvim/recall) is the same search as a sma
 By design, to keep the layout readable.
 
 **What happens to a running command when I close a pane?**
-Closing a pane kills its shell. Panes with recent output ask for confirmation first.
+Closing a pane kills its shell. To keep it alive, pick "Close and keep running" and bring it back from the bar above the terminals.
 
 ## More from the same author
 

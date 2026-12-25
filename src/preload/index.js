@@ -18,6 +18,20 @@ contextBridge.exposeInMainWorld('api', {
     return () => ipcRenderer.removeListener('update:status', listener);
   },
 
+  hasSkill: () => ipcRenderer.invoke('skill:get'),
+  setSkill: (on) => ipcRenderer.invoke('skill:set', on),
+  onAgentRequest: (handler) => {
+    const listener = async (event, { id, type, payload }) => {
+      try {
+        ipcRenderer.send('agent:reply', { id, value: await handler(type, payload) });
+      } catch (err) {
+        ipcRenderer.send('agent:reply', { id, error: err.message });
+      }
+    };
+    ipcRenderer.on('agent:request', listener);
+    return () => ipcRenderer.removeListener('agent:request', listener);
+  },
+
   startPty: (paneId, opts) => ipcRenderer.send('pty:start', { paneId, ...opts }),
   sendInput: (paneId, data) => ipcRenderer.send('pty:input', { paneId, data }),
   resizePty: (paneId, cols, rows) => ipcRenderer.send('pty:resize', { paneId, cols, rows }),

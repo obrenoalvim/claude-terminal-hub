@@ -35,6 +35,7 @@ O instalador deixa escolher a pasta de instalação e cria atalhos na Área de T
 ## Funcionalidades
 
 - **Lista de sessões entre projetos**: lê `~/.claude/projects/*.jsonl` direto, sem precisar configurar nada. Com busca, ordenado por atividade mais recente. Clicar numa sessão que já tá aberta num painel só foca ele, sem duplicar.
+- **O Claude abre terminais ao lado do dele**: peça "sobe o sistema" e ele roda num painel novo que vocês dois veem. Ele lê a saída, é avisado quando o servidor sobe ou falha, digita e fecha. Ligue em Configurações. Veja [Terminais abertos pelo Claude](#terminais-abertos-pelo-claude).
 - **Busca em texto completo nas conversas**: digite na caixa de busca e, além de bater título e pasta, o app procura o que foi dito em todas as sessões (seus prompts, as respostas do Claude e as chamadas de ferramenta). As sessões que batem aparecem em "Nas conversas" com o trecho destacado, e um clique retoma. Prefixos, pequenos erros de digitação e acentos são tratados (`acao` acha "ação"). É a busca do [**Recall**](https://github.com/obrenoalvim/recall), já integrada, então não há mais nada para instalar.
 - **Um clique pra retomar**: abre um painel novo na pasta certa e já roda `claude --resume` pra você.
 - **Até 4 painéis de terminal ao mesmo tempo**, todos visíveis juntos num grid que se reorganiza conforme você abre e fecha painéis (1, 2, 3 ou 4), nunca escondido atrás de abas. PTYs de verdade via `node-pty`, totalmente interativos: setas, `vim`, a própria TUI do Claude Code, tudo funciona normal.
@@ -57,6 +58,25 @@ O instalador deixa escolher a pasta de instalação e cria atalhos na Área de T
 | Ctrl+Tab | Cicla o foco entre painéis |
 | Ctrl+F | Busca no painel focado |
 | Ctrl+= / Ctrl+- / Ctrl+0 | Aumenta, diminui, reseta o zoom |
+
+## Terminais abertos pelo Claude
+
+Todo terminal que o app abre tem o comando `hub`. A opção em Configurações adiciona uma [skill do Claude Code](https://code.claude.com/docs/en/skills) que ensina o Claude a usar, e você também pode digitar:
+
+```bash
+hub open "npm run dev" --name api
+hub wait api --for "ready|error" --timeout 60
+hub read api --lines 80
+hub type api "rs"
+hub close api
+```
+
+- O painel novo abre logo ao lado do terminal que pediu. Sem comando (`hub open --name shell`) é um terminal comum, igual ao do botão Novo terminal.
+- Painel novo não rouba o teclado. Com a grade cheia, ele abre em segundo plano e aparece na barra acima dos terminais.
+- O `hub` só alcança os terminais que ele abriu, nunca os seus. Até 8 rodam ao mesmo tempo.
+- Fechar o painel encerra o processo, e o Claude fica sabendo que foi você.
+- Esses painéis não voltam quando o app reinicia, então nada sobe sem você pedir.
+- O comando fala com o app por um canal local do Windows, com uma senha que muda a cada abertura. Nada fica exposto na rede.
 
 ## Pré-requisitos
 
@@ -111,7 +131,7 @@ O Claude Code grava uma transcrição `.jsonl` por sessão, e cada linha já car
 ## Limitações
 
 - Máximo de 4 painéis por design, pra manter o layout legível.
-- Fechar um painel mata o shell dele. Painéis com atividade recente pedem confirmação antes, os ociosos fecham direto.
+- Fechar um painel mata o shell dele. A confirmação oferece "Fechar e continuar executando", que só esconde.
 - O indicador de atividade e a confirmação de fechamento são aproximados (baseados em output recente do pty), não shell integration de verdade ("tem comando rodando de fato"). Isso precisaria de marcadores OSC133 de prompt, que nenhum shell aqui emite por padrão.
 - "Abrir outro terminal aqui" só funciona em painéis abertos com um caminho conhecido (uma sessão retomada, ou um aberto a partir de outro painel). Um terminal em branco cai na pasta home e não tem o que copiar.
 - Atalhos de teclado são fixos, não remapeáveis pelo usuário.
@@ -133,7 +153,7 @@ Foi construído e testado no Windows. Veja [Pré-requisitos](#pré-requisitos).
 Por design, pra manter o layout legível.
 
 **O que acontece com um comando rodando quando fecho um painel?**
-Fechar um painel mata o shell dele. Painéis com saída recente pedem confirmação antes.
+Fechar um painel mata o shell dele. Para manter vivo, escolha "Fechar e continuar executando" e traga de volta pela barra acima dos terminais.
 
 ## Mais do mesmo autor
 

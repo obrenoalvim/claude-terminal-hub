@@ -4,7 +4,9 @@ import { autoUpdater } from 'electron-updater';
 import log from 'electron-log/main';
 import { listSessions, deleteSession, renameSession, pinSession } from './sessions.js';
 import { getStore } from './search/store';
-import { startPty, writeToPty, resizePty, killPty, killAllPtys } from './pty-manager.js';
+import { startPty, writeToPty, resizePty, killPty, killAllPtys, useHubCommand } from './pty-manager.js';
+import { createAgents, serveAgents } from './agents.js';
+import { hasSkill, installCommand, setSkill } from './hub-command.js';
 import { translate, DEFAULT_LANG } from '../shared/i18n.js';
 
 log.errorHandler.startCatching();
@@ -16,6 +18,28 @@ const iconPath = join(__dirname, '../../build/icon.ico');
 let currentLang = DEFAULT_LANG;
 let mainWindow = null;
 let autoInstallFlow = false;
+
+const ASK_TIMEOUT_MS = 10_000;
+const pending = new Map();
+let askSeq = 0;
+
+function askRenderer(type, payload) {
+  return new Promise((resolve, reject) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return reject(new Error('The Hub window is closed.'));
+    const id = ++askSeq;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error('The Hub window did not answer.'));
+    }, ASK_TIMEOUT_MS);
+    pending.set(id, { resolve, reject, timer });
+    mainWindow.webContents.send('agent:request', { id, type, payload });
+  });
+}
+
+const agents = createAgents((type, payload) => {
+  if (type === 'type') return writeToPty(payload.paneId, payload.data);
+  return askRenderer(type, payload);
+});
 
 function sendUpdateStatus(state, payload) {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -80,17 +104,38 @@ function createWindow() {
     return result.filePaths[0];
   });
 
+  ipcMain.on('agent:reply', (event, { id, value, error }) => {
+    const request = pending.get(id);
+    if (!request) return;
+    pending.delete(id);
+    clearTimeout(request.timer);
+    if (error) request.reject(new Error(error));
+    else request.resolve(value);
+  });
+  ipcMain.handle('skill:get', () => hasSkill());
+  ipcMain.handle('skill:set', (event, on) => setSkill(on === true));
+
   ipcMain.on('pty:start', (event, { paneId, cwd, cols, rows, command, shell }) => {
+    const agent = agents.launch(paneId);
     startPty(
       paneId,
-      { cwd, cols, rows, command, shell },
-      (data) => { if (!win.isDestroyed()) win.webContents.send(`pty:data:${paneId}`, data); },
-      () => { if (!win.isDestroyed()) win.webContents.send(`pty:exit:${paneId}`); }
+      agent ? { cwd: agent.cwd, cols, rows, command: agent.command, shell: agent.shell, runOnly: Boolean(agent.command) } : { cwd, cols, rows, command, shell },
+      (data) => {
+        agents.output(paneId);
+        if (!win.isDestroyed()) win.webContents.send(`pty:data:${paneId}`, data);
+      },
+      (exitCode) => {
+        agents.exited(paneId, exitCode);
+        if (!win.isDestroyed()) win.webContents.send(`pty:exit:${paneId}`);
+      }
     );
   });
   ipcMain.on('pty:input', (event, { paneId, data }) => writeToPty(paneId, data));
   ipcMain.on('pty:resize', (event, { paneId, cols, rows }) => resizePty(paneId, cols, rows));
-  ipcMain.on('pty:kill', (event, { paneId }) => killPty(paneId));
+  ipcMain.on('pty:kill', (event, { paneId }) => {
+    agents.closed(paneId);
+    killPty(paneId);
+  });
 
   win.on('close', killAllPtys);
 }
@@ -160,6 +205,15 @@ const UPDATE_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
 app.whenReady().then(() => {
   log.info(`Claude Terminal Hub ${app.getVersion()} starting`);
   getStore().refresh(true).catch((err) => log.error('[search] initial index failed', err));
+  try {
+    const pipe = process.platform === 'win32'
+      ? `\\\\.\\pipe\\claude-terminal-hub-${process.pid}`
+      : join(app.getPath('userData'), `hub-${process.pid}.sock`);
+    const { token } = serveAgents(agents, pipe, (err) => log.error('[hub command]', err));
+    useHubCommand(installCommand(app.getPath('userData'), { pipe, token }));
+  } catch (err) {
+    log.error('[hub command] setup failed', err);
+  }
   createWindow();
   if (updatesFromGitHub) {
     autoUpdater.checkForUpdates();

@@ -3,6 +3,7 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
 import '@xterm/xterm/css/xterm.css';
+import { registerTerminal } from '../terminals.js';
 
 const THEMES = {
   dark: {
@@ -20,20 +21,22 @@ const THEMES = {
 };
 
 const ACTIVITY_DECAY_MS = 1500;
+const AGENT_SCROLLBACK = 5000;
 
-export default function TerminalPane({ pane, hidden, focused, onFocus, onClose, onHide, onNewHere, fontSize, theme, t }) {
+export default function TerminalPane({ pane, hidden, first, focused, onFocus, onClose, onHide, onNewHere, fontSize, theme, t }) {
   const bodyRef = useRef(null);
   const termRef = useRef(null);
   const fitRef = useRef(null);
   const searchRef = useRef(null);
   const searchInputRef = useRef(null);
+  const searchUsedRef = useRef(false);
   const activityTimerRef = useRef(null);
   const activeRef = useRef(false);
   const hiddenRef = useRef(hidden);
   hiddenRef.current = hidden;
   const tRef = useRef(t);
   tRef.current = t;
-  const { paneId, title, cwd, command, shell } = pane;
+  const { paneId, title, cwd, command, shell, agent } = pane;
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [status, setStatus] = useState('idle'); // idle | active | dead
@@ -44,6 +47,7 @@ export default function TerminalPane({ pane, hidden, focused, onFocus, onClose, 
       fontFamily: '"Cascadia Code", "JetBrains Mono", Consolas, monospace',
       fontSize: fontSize || 13,
       cursorBlink: true,
+      ...(agent && { scrollback: AGENT_SCROLLBACK }),
       theme: THEMES[theme] || THEMES.dark,
     });
     termRef.current = term;
@@ -54,7 +58,8 @@ export default function TerminalPane({ pane, hidden, focused, onFocus, onClose, 
     term.loadAddon(fit);
     term.loadAddon(search);
     term.open(bodyRef.current);
-    fit.fit();
+    if (!hiddenRef.current) fit.fit();
+    const unregister = registerTerminal(paneId, term);
 
     window.api.startPty(paneId, { cwd, cols: term.cols, rows: term.rows, command, shell });
 
@@ -91,9 +96,10 @@ export default function TerminalPane({ pane, hidden, focused, onFocus, onClose, 
     });
     resizeObserver.observe(bodyRef.current);
 
-    term.focus();
+    if (!agent) term.focus();
 
     return () => {
+      unregister();
       clearTimeout(activityTimerRef.current);
       resizeObserver.disconnect();
       onInput.dispose();
@@ -131,7 +137,8 @@ export default function TerminalPane({ pane, hidden, focused, onFocus, onClose, 
 
   useEffect(() => {
     if (searchOpen) searchInputRef.current?.focus();
-    else termRef.current?.focus();
+    else if (searchUsedRef.current) termRef.current?.focus();
+    searchUsedRef.current = searchOpen;
   }, [searchOpen]);
 
   const runSearch = (dir) => {
@@ -143,11 +150,12 @@ export default function TerminalPane({ pane, hidden, focused, onFocus, onClose, 
   const requestClose = () => setConfirmClose(true);
 
   return (
-    <div className={`pane${focused ? ' focused' : ''}`} onMouseDown={onFocus}>
+    <div className={`pane${focused ? ' focused' : ''}${first ? ' first' : ''}`} hidden={hidden} onMouseDown={onFocus}>
       <div className="pane-head">
         <div className="pane-title">
           <span className={`pane-dot${status === 'dead' ? ' dead' : ''}${status === 'active' ? ' active' : ''}`} />
-          <span className="pane-title-text">{title}</span>
+          {agent && <span className="pane-badge">{t('pane.byClaude')}</span>}
+          <span className="pane-title-text" title={title}>{title}</span>
         </div>
         <div className="pane-actions">
           {onNewHere && (

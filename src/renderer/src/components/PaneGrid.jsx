@@ -1,6 +1,6 @@
 import TerminalPane from './TerminalPane.jsx';
 
-export default function PaneGrid({ panes, focusedId, onFocus, onClose, onHide, onNewHere, canOpen, fontSize, theme, t }) {
+export default function PaneGrid({ panes, focusedId, onFocus, onClose, onHide, onShow, onNewHere, canOpen, fontSize, theme, t }) {
   const visible = panes.filter((p) => !p.hidden);
   const background = panes.filter((p) => p.hidden);
 
@@ -9,6 +9,7 @@ export default function PaneGrid({ panes, focusedId, onFocus, onClose, onHide, o
       key={pane.paneId}
       pane={pane}
       hidden={pane.hidden}
+      first={pane === visible[0]}
       focused={pane.paneId === focusedId}
       onFocus={() => onFocus(pane.paneId)}
       onClose={() => onClose(pane.paneId)}
@@ -22,14 +23,17 @@ export default function PaneGrid({ panes, focusedId, onFocus, onClose, onHide, o
 
   return (
     <main id="pane-area">
-      <div className={`pane-grid layout-${visible.length}`}>
-        {visible.map(renderPane)}
-      </div>
       {background.length > 0 && (
-        <div className="pane-background">
-          {background.map(renderPane)}
+        <div className="background-bar">
+          <span>{t('pane.inBackground')}</span>
+          {background.map((pane) => (
+            <button key={pane.paneId} title={t('pane.show')} onClick={() => onShow(pane.paneId)}>{pane.title}</button>
+          ))}
         </div>
       )}
+      <div className={`pane-grid layout-${visible.length}`}>
+        {panes.map(renderPane)}
+      </div>
       {visible.length === 0 && (
         <div className="empty-state">
           <div className="empty-title">{t('empty.title')}</div>

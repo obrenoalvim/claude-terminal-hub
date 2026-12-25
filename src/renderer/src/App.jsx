@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import Sidebar from './components/Sidebar.jsx';
 import PaneGrid from './components/PaneGrid.jsx';
 import SettingsPanel from './components/SettingsPanel.jsx';
 import HarnBoard from './components/HarnBoard.jsx';
+import { markTerminal, placePane, readTerminal } from './terminals.js';
 import { translate, DEFAULT_LANG } from '../../shared/i18n.js';
 
 const MAX_PANES = 4;
@@ -88,7 +90,7 @@ export default function App() {
   }, [defaultCwd]);
 
   useEffect(() => {
-    const toStore = panes.map(({ title, cwd, command, shell, sessionId, hidden }) => ({ title, cwd, command, shell, sessionId, hidden }));
+    const toStore = panes.filter((p) => !p.agent).map(({ title, cwd, command, shell, sessionId, hidden }) => ({ title, cwd, command, shell, sessionId, hidden }));
     localStorage.setItem(PANES_KEY, JSON.stringify(toStore));
   }, [panes]);
 
@@ -166,6 +168,40 @@ export default function App() {
       return next;
     });
   }, []);
+
+  const showPane = useCallback((paneId) => {
+    setPanes((prev) => {
+      const last = visibleCount(prev) >= MAX_PANES ? prev.findLast((p) => !p.hidden).paneId : null;
+      return prev.map((p) => {
+        if (p.paneId === paneId) return { ...p, hidden: false };
+        return p.paneId === last ? { ...p, hidden: true } : p;
+      });
+    });
+    setFocusedId(paneId);
+  }, []);
+
+  const panesRef = useRef(panes);
+  panesRef.current = panes;
+
+  useEffect(() => window.api.onAgentRequest((type, payload) => {
+    switch (type) {
+      case 'open': {
+        const { paneId, title, cwd, beside, replaces } = payload;
+        const kept = panesRef.current.filter((p) => p.paneId !== replaces);
+        const hidden = visibleCount(kept) >= MAX_PANES;
+        flushSync(() => setPanes((prev) => placePane(prev, { paneId, title, cwd, agent: true, hidden }, { beside, replaces })));
+        return { hidden };
+      }
+      case 'close':
+        return closePane(payload.paneId);
+      case 'read':
+        return readTerminal(payload);
+      case 'mark':
+        return markTerminal(payload);
+      default:
+        throw new Error(`Unknown request "${type}".`);
+    }
+  }), [closePane]);
 
   const handleSessionDeleted = useCallback((sessionId) => {
     setPanes((prev) => prev.filter((p) => p.sessionId !== sessionId));
@@ -295,6 +331,7 @@ export default function App() {
             onFocus={setFocusedId}
             onClose={closePane}
             onHide={hidePane}
+            onShow={showPane}
             onNewHere={(cwd, title) => openPane({ title, cwd, command: null })}
             canOpen={visibleCount(panes) < MAX_PANES}
             fontSize={fontSize}
