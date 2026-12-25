@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.8.1]
+
+### Added
+- `hub open --name <name>` without a command opens a plain terminal, the same as the New terminal button.
+
+### Changed
+- A terminal opened by Claude shows up right next to the one that asked for it, not at the end of the grid. Opening it again with the same name keeps its place.
+
+## [0.8.0]
+
+### Added
+- Claude can open terminals next to its own with the new `hub` command, available in every terminal the app opens. You both see the same terminal: Claude reads the output, waits for a text or for the process to end, types and closes it. It only reaches the terminals it opened. Turn it on in Settings, "Let Claude open terminals next to it".
+- A bar above the terminals lists the ones running in the background and brings them back. Before, a hidden terminal without a session could not be reopened.
+
+### Fixed
+- "Close and keep running" ended the process and started another one when the terminal came back. It now keeps running.
+- The last line of a terminal is no longer cut at the bottom.
+- A small white mark no longer shows at the bottom right corner of the terminals.
+- `package.json` in 0.7.0 was missing the scripts, the installer settings and the development dependencies, so the app could not be built from source.
+
 ## [0.7.0]
 
 ### Added
