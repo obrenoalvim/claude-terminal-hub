@@ -1,5 +1,6 @@
 import os from 'node:os';
 import fs from 'node:fs';
+import path from 'node:path';
 import pty from 'node-pty';
 import log from 'electron-log/main';
 
@@ -20,6 +21,19 @@ const SHELL_OPTIONS = {
   wsl: 'wsl.exe',
 };
 
+export function commandLine(shell, command) {
+  if (process.platform !== 'win32') return { file: SHELL, args: ['-lc', command] };
+  if (shell === 'powershell') {
+    const script = `${command}\nexit $LASTEXITCODE`;
+    return { file: 'powershell.exe', args: ['-NoLogo', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')] };
+  }
+  if (shell === 'gitbash') {
+    if (!GIT_BASH) throw new Error('Git Bash not found');
+    return { file: GIT_BASH, args: ['-lc', command] };
+  }
+  return { file: 'cmd.exe', args: `/d /s /c "${command}"` };
+}
+
 function resolveShell(shell) {
   if (process.platform !== 'win32') return SHELL;
   return SHELL_OPTIONS[shell] || SHELL;
@@ -27,26 +41,38 @@ function resolveShell(shell) {
 
 // xterm.js renders truecolor, but a GUI-launched Electron env carries no hint of it
 // (no TERM/COLORTERM/WT_SESSION on Windows), so CLIs like Claude Code fall back to no color.
-function ptyEnv() {
+let hubCommand = null;
+
+export function useHubCommand(command) {
+  hubCommand = command;
+}
+
+function ptyEnv(paneId) {
   const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', FORCE_COLOR: '3' };
   delete env.NO_COLOR;
+  if (hubCommand) {
+    const key = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
+    env[key] = `${hubCommand.bin}${path.delimiter}${env[key] ?? ''}`;
+    Object.assign(env, hubCommand.env, { CLAUDE_HUB_PANE: paneId });
+  }
   return env;
 }
 
 const ptys = new Map(); // paneId -> pty process
 
-export function startPty(paneId, { cwd, cols, rows, command, shell }, onData, onExit) {
+export function startPty(paneId, { cwd, cols, rows, command, shell, runOnly }, onData, onExit) {
   if (ptys.has(paneId)) return;
 
   const resolvedCwd = cwd && fs.existsSync(cwd) ? cwd : os.homedir();
   let term;
   try {
-    term = pty.spawn(resolveShell(shell), [], {
+    const { file, args } = runOnly ? commandLine(shell, command) : { file: resolveShell(shell), args: [] };
+    term = pty.spawn(file, args, {
       name: 'xterm-256color',
       cols: cols || 80,
       rows: rows || 24,
       cwd: resolvedCwd,
-      env: ptyEnv(),
+      env: ptyEnv(paneId),
     });
   } catch (err) {
     log.error(`Failed to spawn shell for pane ${paneId}`, err);
@@ -56,12 +82,12 @@ export function startPty(paneId, { cwd, cols, rows, command, shell }, onData, on
   }
 
   term.onData((data) => onData(data));
-  term.onExit(() => {
+  term.onExit(({ exitCode }) => {
     ptys.delete(paneId);
-    onExit();
+    onExit(exitCode);
   });
 
-  if (command) term.write(command + '\r');
+  if (command && !runOnly) term.write(command + '\r');
   ptys.set(paneId, term);
 }
 

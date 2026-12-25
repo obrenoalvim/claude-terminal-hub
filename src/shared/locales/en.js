@@ -41,6 +41,8 @@ export default {
   'settings.title': 'Settings',
   'settings.skipPermissions.title': 'Skip permissions when opening a session',
   'settings.skipPermissions.sub': 'Adds --dangerously-skip-permissions when resuming sessions',
+  'settings.skill.title': 'Let Claude open terminals next to it',
+  'settings.skill.sub': 'Adds a Claude Code skill in ~/.claude/skills/terminal-hub. Applies to new sessions.',
   'settings.theme.title': 'Light theme',
   'settings.theme.sub': 'Unchecked uses the default dark theme',
   'settings.language.title': 'Portuguese',
@@ -52,6 +54,9 @@ export default {
   'settings.defaultPath.reset': 'Reset',
 
   'pane.newHere': 'Open new terminal in this folder',
+  'pane.byClaude': 'Claude',
+  'pane.inBackground': 'In the background:',
+  'pane.show': 'Show this terminal',
   'pane.close': 'Close',
   'pane.confirmClose': 'Close this pane?',
   'pane.keepRunning': 'Close and keep running',

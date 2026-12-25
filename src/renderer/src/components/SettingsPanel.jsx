@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 function updateStatusText(status, t) {
   switch (status.state) {
     case 'checking': return t('settings.updates.checking');
@@ -14,6 +16,8 @@ function updateStatusText(status, t) {
 
 export default function SettingsPanel({ skipPermissions, onChangeSkipPermissions, theme, onChangeTheme, lang, onChangeLang, defaultCwd, onChangeDefaultCwd, onClose, updateStatus, onCheckUpdates, onUpdateAll, t }) {
   const busy = updateStatus.state === 'checking' || updateStatus.state === 'downloading';
+  const [skill, setSkill] = useState(false);
+  useEffect(() => { window.api.hasSkill().then(setSkill); }, []);
   const browseForDefaultCwd = async () => {
     const picked = await window.api.selectFolder(defaultCwd || undefined);
     if (picked) onChangeDefaultCwd(picked);
@@ -34,6 +38,17 @@ export default function SettingsPanel({ skipPermissions, onChangeSkipPermissions
           <div>
             <div className="settings-row-title">{t('settings.skipPermissions.title')}</div>
             <div className="settings-row-sub">{t('settings.skipPermissions.sub')}</div>
+          </div>
+        </label>
+        <label className="settings-row">
+          <input
+            type="checkbox"
+            checked={skill}
+            onChange={(e) => window.api.setSkill(e.target.checked).then(setSkill)}
+          />
+          <div>
+            <div className="settings-row-title">{t('settings.skill.title')}</div>
+            <div className="settings-row-sub">{t('settings.skill.sub')}</div>
           </div>
         </label>
         <label className="settings-row">
