@@ -33,7 +33,7 @@ function visibleCount(list) {
 function loadStoredPanes() {
   try {
     const parsed = JSON.parse(localStorage.getItem(PANES_KEY) || '[]');
-    return Array.isArray(parsed) ? parsed.slice(0, MAX_PANES) : [];
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
@@ -43,7 +43,9 @@ export default function App() {
   const [panes, setPanes] = useState(() =>
     loadStoredPanes().map((p, i) => ({ ...p, paneId: `pane-${i}` }))
   );
-  const [focusedId, setFocusedId] = useState(() => (panes[panes.length - 1]?.paneId ?? null));
+  const [lastFocusedId, setFocusedId] = useState(null);
+  const visiblePanes = panes.filter((p) => !p.hidden);
+  const focusedId = (visiblePanes.find((p) => p.paneId === lastFocusedId) ?? visiblePanes.at(-1))?.paneId ?? null;
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1'
   );
@@ -158,15 +160,7 @@ export default function App() {
   }, []);
 
   const hidePane = useCallback((paneId) => {
-    setPanes((prev) => {
-      const next = prev.map((p) => (p.paneId === paneId ? { ...p, hidden: true } : p));
-      setFocusedId((prevFocused) => {
-        if (prevFocused !== paneId) return prevFocused;
-        const remaining = next.filter((p) => !p.hidden);
-        return remaining.length ? remaining[remaining.length - 1].paneId : null;
-      });
-      return next;
-    });
+    setPanes((prev) => prev.map((p) => (p.paneId === paneId ? { ...p, hidden: true } : p)));
   }, []);
 
   const showPane = useCallback((paneId) => {
@@ -220,11 +214,11 @@ export default function App() {
         e.preventDefault();
         closePane(focusedId);
       } else if (e.key === 'Tab') {
-        if (panes.length < 2) return;
+        const visible = panes.filter((p) => !p.hidden);
+        if (visible.length < 2) return;
         e.preventDefault();
-        const idx = panes.findIndex((p) => p.paneId === focusedId);
-        const next = panes[(idx + 1) % panes.length];
-        if (next) setFocusedId(next.paneId);
+        const idx = visible.findIndex((p) => p.paneId === focusedId);
+        setFocusedId(visible[(idx + 1) % visible.length].paneId);
       } else if (key === 'f') {
         if (!focusedId) return;
         e.preventDefault();

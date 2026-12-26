@@ -18,16 +18,21 @@ export default function SettingsPanel({ skipPermissions, onChangeSkipPermissions
   const busy = updateStatus.state === 'checking' || updateStatus.state === 'downloading';
   const [skill, setSkill] = useState(false);
   useEffect(() => { window.api.hasSkill().then(setSkill); }, []);
+  useEffect(() => {
+    const closeOnEscape = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [onClose]);
   const browseForDefaultCwd = async () => {
     const picked = await window.api.selectFolder(defaultCwd || undefined);
     if (picked) onChangeDefaultCwd(picked);
   };
   return (
     <div className="settings-overlay" onClick={onClose}>
-      <div className="settings-panel" onClick={(e) => e.stopPropagation()}>
+      <div className="settings-panel" role="dialog" aria-modal="true" aria-label={t('settings.title')} onClick={(e) => e.stopPropagation()}>
         <div className="settings-head">
           <span>{t('settings.title')}</span>
-          <button className="settings-close" onClick={onClose}>×</button>
+          <button className="settings-close" aria-label={t('pane.close')} onClick={onClose}>×</button>
         </div>
         <label className="settings-row">
           <input
