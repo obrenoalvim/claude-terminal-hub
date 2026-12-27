@@ -10,6 +10,7 @@ const SHELL_CHOICES = [
 
 const MIN_CONTENT_QUERY = 2;
 const CONTENT_DEBOUNCE_MS = 250;
+const INDEX_POLL_MS = 1000;
 
 function timeAgo(ms, t) {
   const diff = Date.now() - ms;
@@ -30,7 +31,7 @@ export default function Sidebar({ collapsed, onToggleCollapse, onOpenSession, op
   const [confirmDelete, setConfirmDelete] = useState(null); // session pending delete
   const [renamingId, setRenamingId] = useState(null);
   const [renameValue, setRenameValue] = useState('');
-  const [content, setContent] = useState(null); // { query, terms, results }
+  const [content, setContent] = useState(null); // { query, terms, results, indexing, failed }
 
   const load = () => {
     setSessions(null);
@@ -83,16 +84,20 @@ export default function Sidebar({ collapsed, onToggleCollapse, onOpenSession, op
   useEffect(() => {
     if (!contentActive) return undefined;
     let cancelled = false;
-    const timer = setTimeout(() => {
+    let timer = null;
+    const run = () => {
       window.api
         .searchContent(trimmedQuery)
         .then((res) => {
-          if (!cancelled) setContent({ query: trimmedQuery, terms: res.terms, results: res.results });
+          if (cancelled) return;
+          setContent({ query: trimmedQuery, terms: res.terms, results: res.results, indexing: res.indexing });
+          if (res.indexing) timer = setTimeout(run, INDEX_POLL_MS);
         })
         .catch(() => {
-          if (!cancelled) setContent({ query: trimmedQuery, terms: [], results: [] });
+          if (!cancelled) setContent({ query: trimmedQuery, terms: [], results: [], indexing: null, failed: true });
         });
-    }, CONTENT_DEBOUNCE_MS);
+    };
+    timer = setTimeout(run, CONTENT_DEBOUNCE_MS);
     return () => {
       cancelled = true;
       clearTimeout(timer);
@@ -231,7 +236,13 @@ export default function Sidebar({ collapsed, onToggleCollapse, onOpenSession, op
           <>
             <div className="sidebar-section-label">{t('sidebar.inConversations')}</div>
             {!contentReady && <div className="session-empty">{t('sidebar.searching')}</div>}
-            {contentReady && content.results.filter((r) => r.session.cwd).length === 0 && (
+            {contentReady && content.failed && <div className="session-empty">{t('sidebar.searchFailed')}</div>}
+            {contentReady && content.indexing && (
+              <div className="session-empty">
+                {t('sidebar.reading', { done: content.indexing.done, total: content.indexing.total })}
+              </div>
+            )}
+            {contentReady && !content.failed && !content.indexing && content.results.filter((r) => r.session.cwd).length === 0 && (
               <div className="session-empty">{t('sidebar.noContentMatch')}</div>
             )}
             {contentReady &&

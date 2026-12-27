@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseSession, projectName, summarizeInput } from "../../src/main/search/parse";
-import { ALPHA } from "./helpers";
+import { ALPHA, jsonl } from "./helpers";
 
 const source = { file: "F:\\x\\alpha-1.jsonl", dirName: "-x", mtimeMs: 1 };
 
@@ -62,5 +62,31 @@ describe("parseSession", () => {
   it("uses the transcript file name as the session id", () => {
     const raw = JSON.stringify({ type: "user", sessionId: "other", message: { content: "hi" }, timestamp: "2026-01-01T00:00:00.000Z" });
     expect(parseSession(raw, source)?.id).toBe("alpha-1");
+  });
+
+  it("drops task notifications", () => {
+    const raw = jsonl("task-1", "F:\\x\\task", [
+      { role: "user", content: "<task-notification>done</task-notification>", timestamp: "2026-01-01T00:00:00.000Z" },
+      { role: "user", content: "pergunta real", timestamp: "2026-01-01T00:00:01.000Z" },
+    ]);
+    expect(parseSession(raw, source)?.messages.map((m) => m.text)).toEqual(["pergunta real"]);
+  });
+});
+
+describe("parseSession from bytes", () => {
+  it("matches the string result", () => {
+    expect(parseSession(Buffer.from(ALPHA), source)).toEqual(parseSession(ALPHA, source));
+  });
+
+  it("keeps accents, CRLF and a cwd that sits in another record type", () => {
+    const raw =
+      '{"type":"system","cwd":"F:\\\\GitHub\\\\gama"}\r\n' +
+      jsonl("gama-1", "F:\\GitHub\\beta", [
+        { role: "user", content: "Ação de configuração", timestamp: "2026-01-01T00:00:00.000Z" },
+      ]).replace(/\n/g, "\r\n");
+    const fromBytes = parseSession(Buffer.from(raw), source);
+    expect(fromBytes?.project).toBe("gama");
+    expect(fromBytes?.messages[0]?.text).toBe("Ação de configuração");
+    expect(fromBytes).toEqual(parseSession(raw, source));
   });
 });
