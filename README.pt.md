@@ -18,6 +18,8 @@ Retome qualquer sessão na pasta certa com um clique, em até quatro terminais d
 
 [Funcionalidades](#funcionalidades) · [Início rápido](#início-rápido) · [Atalhos](#atalhos-de-teclado) · [Pré-requisitos](#pré-requisitos) · [Arquitetura](#arquitetura) · [Perguntas frequentes](#perguntas-frequentes) · [Site](https://claude-terminal-hub.vercel.app/pt-br/)
 
+<img src=".github/demo.gif" alt="Claude Terminal Hub demo: sessions open side by side and search finds a conversation" width="860">
+
 </div>
 
 ---

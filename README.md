@@ -18,6 +18,8 @@ Resume any session in the right folder with one click, in up to four real termin
 
 [Features](#features) · [Quick start](#quick-start) · [Shortcuts](#keyboard-shortcuts) · [Requirements](#requirements) · [Architecture](#architecture) · [FAQ](#faq) · [Landing page](https://claude-terminal-hub.vercel.app)
 
+<img src=".github/demo.gif" alt="Claude Terminal Hub demo: sessions open side by side and search finds a conversation" width="860">
+
 </div>
 
 ---
