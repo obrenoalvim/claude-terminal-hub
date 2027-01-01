@@ -4,7 +4,8 @@ import type { Message, Role, Session } from "./types";
 
 const MAX_TEXT = 20_000;
 const MAX_TITLE = 90;
-const NOISE = /^<(local-command-|command-name|command-message|command-args|system-reminder|user-prompt-submit-hook)/;
+const NOISE = /^<(local-command-|command-name|command-message|command-args|system-reminder|user-prompt-submit-hook|task-notification)/;
+const MESSAGE_TOKENS = [Buffer.from('"user"'), Buffer.from('"assistant"')];
 const INPUT_KEYS = ["file_path", "command", "pattern", "path", "url", "description", "prompt", "query"];
 
 interface Block {
@@ -69,13 +70,27 @@ function entriesFor(record: RawRecord): Array<{ role: Role; text: string }> {
   return out;
 }
 
-export function parseSession(raw: string, source: SessionSource): Session | null {
+function* candidateLines(raw: string | Buffer, needAll: () => boolean): Generator<string> {
+  if (typeof raw === "string") {
+    yield* raw.split("\n");
+    return;
+  }
+  for (let start = 0; start < raw.length; ) {
+    const newline = raw.indexOf(10, start);
+    const end = newline === -1 ? raw.length : newline;
+    const bytes = raw.subarray(start, end);
+    start = end + 1;
+    if (needAll() || MESSAGE_TOKENS.some((token) => bytes.includes(token))) yield bytes.toString("utf8");
+  }
+}
+
+export function parseSession(raw: string | Buffer, source: SessionSource): Session | null {
   const messages: Message[] = [];
   let cwd: string | null = null;
   let startedAt: string | null = null;
   let endedAt: string | null = null;
 
-  for (const line of raw.split("\n")) {
+  for (const line of candidateLines(raw, () => cwd === null)) {
     if (!line.trim()) continue;
     let record: RawRecord;
     try {

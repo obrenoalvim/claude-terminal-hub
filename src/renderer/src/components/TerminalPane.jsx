@@ -127,6 +127,10 @@ export default function TerminalPane({ pane, hidden, first, focused, onFocus, on
   }, [hidden]);
 
   useEffect(() => {
+    if (focused) termRef.current?.focus();
+  }, [focused]);
+
+  useEffect(() => {
     function onToggleSearch(e) {
       if (e.detail?.paneId !== paneId) return;
       setSearchOpen((open) => !open);

@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- Conversation search answers while the sessions are still being read, and shows "Reading conversations: X of Y" until it finishes. Results appear as they are read, and the search refreshes every second meanwhile.
+
+### Fixed
+- Conversation search no longer stops or misses sessions because of one file or folder it cannot read.
+- Conversation search shows an error message when it fails, instead of "No conversation mentions this".
+- Ctrl+Tab moves the keyboard along with the highlight. It used to highlight the next pane while typing kept going to the previous one.
+- Ctrl+Tab skips the panes running in the background.
+- Closing a pane focuses another one, instead of leaving none in focus.
+- Panes in the background come back after a restart even when more than four were open.
+- The settings panel closes with Esc and is announced as a dialog.
+
+### Security
+
+- Electron updated from 43.4.0 to 43.10.1, which closes published security flaws.
+
 ## [0.8.1]
 
 ### Added

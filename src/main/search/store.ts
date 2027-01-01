@@ -17,6 +17,7 @@ import type {
 const REFRESH_INTERVAL_MS = 5_000;
 const DEFAULT_SESSION_LIMIT = 30;
 const HITS_PER_SESSION = 3;
+const READ_CONCURRENCY = 4;
 
 interface IndexedMessage {
   id: string;
@@ -26,6 +27,16 @@ interface IndexedMessage {
   role: Role;
   project: string;
   timestamp: string | null;
+}
+
+interface FileEntry {
+  mtimeMs: number;
+  session: Session | null;
+}
+
+interface DateRange {
+  from?: number;
+  to?: number;
 }
 
 export function defaultRoot(): string {
@@ -44,21 +55,27 @@ export function summarize(session: Session): SessionSummary {
   };
 }
 
-async function listSources(root: string): Promise<SessionSource[]> {
-  let dirs;
-  try {
-    dirs = await readdir(root, { withFileTypes: true });
-  } catch {
+async function listSources(root: string, unreadable: Set<string>): Promise<SessionSource[]> {
+  const dirs = await readdir(root, { withFileTypes: true }).catch(() => null);
+  if (!dirs) {
+    unreadable.add(root);
     return [];
   }
   const sources: SessionSource[] = [];
   for (const dir of dirs) {
     if (!dir.isDirectory()) continue;
     const dirPath = path.join(root, dir.name);
-    for (const entry of await readdir(dirPath, { withFileTypes: true })) {
+    const entries = await readdir(dirPath, { withFileTypes: true }).catch(() => null);
+    if (!entries) {
+      unreadable.add(dirPath);
+      continue;
+    }
+    for (const entry of entries) {
       if (!entry.isFile() || !entry.name.endsWith(".jsonl")) continue;
       const file = path.join(dirPath, entry.name);
-      sources.push({ file, dirName: dir.name, mtimeMs: (await stat(file)).mtimeMs });
+      const mtimeMs = await stat(file).then((s) => s.mtimeMs, () => null);
+      if (mtimeMs === null) unreadable.add(file);
+      else sources.push({ file, dirName: dir.name, mtimeMs });
     }
   }
   return sources;
@@ -78,11 +95,16 @@ function createIndex(): MiniSearch<IndexedMessage> {
 }
 
 export class SessionStore {
+  private entries = new Map<string, FileEntry>();
   private sessions = new Map<string, Session>();
-  private fileToSession = new Map<string, { id: string; mtimeMs: number }>();
   private index = createIndex();
   private refreshedAt = 0;
   private pending: Promise<void> | null = null;
+  private progress: { done: number; total: number } | null = { done: 0, total: 0 };
+  private markReady!: () => void;
+  private ready = new Promise<void>((resolve) => {
+    this.markReady = resolve;
+  });
 
   constructor(private readonly root: string) {}
 
@@ -92,27 +114,62 @@ export class SessionStore {
       this.pending = null;
       this.refreshedAt = Date.now();
     });
-    await this.pending;
+    await (this.progress ? this.ready : this.pending);
   }
 
   private async sync(): Promise<void> {
-    const sources = await listSources(this.root);
-    const seen = new Set<string>();
-    for (const source of sources) {
-      seen.add(source.file);
-      const known = this.fileToSession.get(source.file);
-      if (known && known.mtimeMs === source.mtimeMs) continue;
-      if (known) this.remove(known.id);
-      const session = parseSession(await readFile(source.file, "utf8"), source);
+    try {
+      const unreadable = new Set<string>();
+      const sources = (await listSources(this.root, unreadable)).sort((a, b) => b.mtimeMs - a.mtimeMs);
+      if (this.progress) this.progress.total = sources.length;
+      if (unreadable.has(this.root)) return;
+      const seen = new Set<string>();
+      for (let i = 0; i < sources.length; i += READ_CONCURRENCY) {
+        await Promise.all(sources.slice(i, i + READ_CONCURRENCY).map((source) => this.load(source, seen)));
+        if (this.progress) {
+          this.progress.done = Math.min(i + READ_CONCURRENCY, sources.length);
+          await this.publish();
+        }
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      for (const file of this.entries.keys()) {
+        if (seen.has(file) || unreadable.has(file) || unreadable.has(path.dirname(file))) continue;
+        this.entries.delete(file);
+      }
+      await this.publish();
+    } finally {
+      this.progress = null;
+      this.markReady();
+    }
+  }
+
+  private async load(source: SessionSource, seen: Set<string>): Promise<void> {
+    seen.add(source.file);
+    if (this.entries.get(source.file)?.mtimeMs === source.mtimeMs) return;
+    const session = await readFile(source.file)
+      .then((raw) => parseSession(raw, source))
+      .catch(() => undefined);
+    if (session === undefined) return;
+    this.entries.set(source.file, { mtimeMs: source.mtimeMs, session });
+  }
+
+  private async publish(): Promise<void> {
+    const next = new Map<string, Session>();
+    for (const { session } of this.entries.values()) {
       if (!session) continue;
+      const current = next.get(session.id);
+      if (!current || session.mtimeMs > current.mtimeMs) next.set(session.id, session);
+    }
+    for (const id of this.sessions.keys()) {
+      if (!next.has(id)) this.remove(id);
+    }
+    for (const [id, session] of next) {
+      if (this.sessions.get(id) === session) continue;
+      this.remove(id);
       this.add(session);
-      this.fileToSession.set(source.file, { id: session.id, mtimeMs: source.mtimeMs });
+      await new Promise((resolve) => setImmediate(resolve));
     }
-    for (const [file, known] of this.fileToSession) {
-      if (seen.has(file)) continue;
-      this.remove(known.id);
-      this.fileToSession.delete(file);
-    }
+    if (this.sessions.size >= DEFAULT_SESSION_LIMIT) this.markReady();
   }
 
   private add(session: Session): void {
@@ -139,6 +196,7 @@ export class SessionStore {
 
   async get(id: string): Promise<Session | undefined> {
     await this.refresh();
+    if (this.progress && !this.sessions.has(id)) await this.pending;
     return this.sessions.get(id);
   }
 
@@ -149,15 +207,17 @@ export class SessionStore {
 
   async search(query: string, filters: SearchFilters = {}): Promise<SearchResponse> {
     await this.refresh();
+    const indexing = this.progress ? { ...this.progress } : null;
     const limit = filters.limit ?? DEFAULT_SESSION_LIMIT;
     const trimmed = query.trim();
-    if (!trimmed) return { query: trimmed, terms: [], results: this.recent(filters, limit) };
+    const range = dateRange(filters);
+    if (!trimmed) return { query: trimmed, terms: [], results: this.recent(filters, range, limit), indexing };
 
     const raw = this.index.search(trimmed, {
       prefix: true,
       fuzzy: (term) => (term.length > 4 ? 0.2 : false),
       combineWith: "AND",
-      filter: (hit) => matchesFilters(hit as unknown as IndexedMessage, filters),
+      filter: (hit) => matchesFilters(hit as unknown as IndexedMessage, filters, range),
     });
 
     const terms = new Set<string>();
@@ -179,12 +239,17 @@ export class SessionStore {
         if (message) result.hits.push(toHit(message.index, message.role, message.timestamp, message.text, hit.terms));
       }
     }
-    return { query: trimmed, terms: [...terms], results: [...grouped.values()] };
+    return { query: trimmed, terms: [...terms], results: [...grouped.values()], indexing };
   }
 
-  private recent(filters: SearchFilters, limit: number): SearchResult[] {
+  private recent(filters: SearchFilters, range: DateRange, limit: number): SearchResult[] {
     return [...this.sessions.values()]
-      .filter((s) => (!filters.project || s.project === filters.project) && inRange(s.endedAt, filters))
+      .filter(
+        (s) =>
+          (!filters.project || s.project === filters.project) &&
+          (!filters.role || s.messages.some((m) => m.role === filters.role)) &&
+          inRange(s.endedAt, range),
+      )
       .sort((a, b) => (b.endedAt ?? "").localeCompare(a.endedAt ?? ""))
       .slice(0, limit)
       .map((s) => ({ session: summarize(s), score: 0, totalHits: 0, hits: [] }));
@@ -195,18 +260,32 @@ function toHit(index: number, role: Role, timestamp: string | null, text: string
   return { messageIndex: index, role, timestamp, snippet: makeSnippet(text, matched) };
 }
 
-function inRange(timestamp: string | null, filters: SearchFilters): boolean {
-  if (!filters.from && !filters.to) return true;
-  if (!timestamp) return false;
-  if (filters.from && timestamp < filters.from) return false;
-  if (filters.to && timestamp > `${filters.to}T23:59:59.999Z`) return false;
-  return true;
+function localDay(day: string): { start: number; end: number } {
+  const [year, month, date] = day.split("-").map(Number) as [number, number, number];
+  return {
+    start: new Date(year, month - 1, date).getTime(),
+    end: new Date(year, month - 1, date + 1).getTime() - 1,
+  };
 }
 
-function matchesFilters(hit: IndexedMessage, filters: SearchFilters): boolean {
+function dateRange(filters: SearchFilters): DateRange {
+  return {
+    from: filters.from ? localDay(filters.from).start : undefined,
+    to: filters.to ? localDay(filters.to).end : undefined,
+  };
+}
+
+function inRange(timestamp: string | null, range: DateRange): boolean {
+  if (range.from === undefined && range.to === undefined) return true;
+  if (!timestamp) return false;
+  const time = Date.parse(timestamp);
+  return (range.from === undefined || time >= range.from) && (range.to === undefined || time <= range.to);
+}
+
+function matchesFilters(hit: IndexedMessage, filters: SearchFilters, range: DateRange): boolean {
   if (filters.project && hit.project !== filters.project) return false;
   if (filters.role && hit.role !== filters.role) return false;
-  return inRange(hit.timestamp, filters);
+  return inRange(hit.timestamp, range);
 }
 
 const globalStores = globalThis as typeof globalThis & { __recallStores?: Map<string, SessionStore> };

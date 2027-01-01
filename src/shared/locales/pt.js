@@ -15,6 +15,8 @@ export default {
   'sidebar.noContentMatch': 'Nenhuma conversa menciona isso.',
   'sidebar.matches': '{n} resultados',
   'sidebar.matchesOne': '1 resultado',
+  'sidebar.reading': 'Lendo conversas: {done} de {total}',
+  'sidebar.searchFailed': 'A busca falhou. Tente de novo.',
 
   'shell.powershell': 'PowerShell',
   'shell.cmd': 'Prompt (cmd)',

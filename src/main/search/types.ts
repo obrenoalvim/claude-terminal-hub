@@ -54,4 +54,5 @@ export interface SearchResponse {
   query: string;
   terms: string[];
   results: SearchResult[];
+  indexing: { done: number; total: number } | null;
 }
